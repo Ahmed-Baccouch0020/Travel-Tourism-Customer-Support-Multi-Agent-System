@@ -55,28 +55,27 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
-      - name: Déployer sur EC2
+
+      - name: Préparer SSH
         env:
           SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
           HOST: ${{ secrets.EC2_HOST }}
-          REGISTRY: ${{ steps.ecr.outputs.registry }}
-          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
         run: |
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2.pem
           chmod 600 ~/.ssh/ec2.pem
           ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
-          ssh -i ~/.ssh/ec2.pem ubuntu@"$HOST" \
-            "REGION='$AWS_REGION' REGISTRY='$REGISTRY' IMAGE='$IMAGE' bash -s" <<'EOF'
-          set -eo pipefail
-          aws ecr get-login-password --region "$REGION" | \
-            sudo docker login --username AWS --password-stdin "$REGISTRY"
-          sudo docker pull "$IMAGE"
-          touch ~/app.env
-          sudo docker rm -f mon-app 2>/dev/null || true
-          sudo docker run -d --name mon-app --restart unless-stopped \
-            --env-file ~/app.env -p 80:8000 "$IMAGE"
-          sleep 10
-          sudo docker logs --tail 30 mon-app
-          test "$(sudo docker inspect -f '{{.State.Running}} {{.RestartCount}}' mon-app)" = "true 0"
-          EOF
+
+      - name: Envoyer les variables
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+          PINECONE_API_KEY: ${{ secrets.PINECONE_API_KEY }}
+          PINECONE_INDEX_NAME: ${{ secrets.PINECONE_INDEX_NAME }}
+          ATEVE_API_KEY: ${{ secrets.ATEVE_API_KEY }}
+          ATEVE_BASE_URL: ${{ secrets.ATEVE_BASE_URL }}
+          ATEVE_MEDIA_BASE_URL: ${{ secrets.ATEVE_MEDIA_BASE_URL }}
+        run: |
+          for v in OPENAI_API_KEY OPENAI_MODEL PINECONE_API_KEY PINECONE_INDEX_NAME \
+                   ATEVE_API_KEY ATEVE_BASE_URL ATEVE_MEDIA_BASE_URL;

@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
 
 env:
-  AWS_REGION: eu-north-1       # ta région
-  ECR_REPOSITORY: travel_support    # nom du dépôt ECR
+  AWS_REGION: eu-north-1
+  ECR_REPOSITORY: travel_support
 
 jobs:
   ci:
@@ -77,5 +77,33 @@ jobs:
           ATEVE_BASE_URL: ${{ secrets.ATEVE_BASE_URL }}
           ATEVE_MEDIA_BASE_URL: ${{ secrets.ATEVE_MEDIA_BASE_URL }}
         run: |
-          for v in OPENAI_API_KEY OPENAI_MODEL PINECONE_API_KEY PINECONE_INDEX_NAME \
-                   ATEVE_API_KEY ATEVE_BASE_URL ATEVE_MEDIA_BASE_URL;
+          echo "OPENAI_API_KEY=$OPENAI_API_KEY" > app.env
+          echo "OPENAI_MODEL=$OPENAI_MODEL" >> app.env
+          echo "PINECONE_API_KEY=$PINECONE_API_KEY" >> app.env
+          echo "PINECONE_INDEX_NAME=$PINECONE_INDEX_NAME" >> app.env
+          echo "ATEVE_API_KEY=$ATEVE_API_KEY" >> app.env
+          echo "ATEVE_BASE_URL=$ATEVE_BASE_URL" >> app.env
+          echo "ATEVE_MEDIA_BASE_URL=$ATEVE_MEDIA_BASE_URL" >> app.env
+          scp -i ~/.ssh/ec2.pem app.env ubuntu@"$HOST":app.env
+          rm app.env
+
+      - name: Déployer sur EC2
+        env:
+          HOST: ${{ secrets.EC2_HOST }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/ec2.pem ubuntu@"$HOST" \
+            "REGION='$AWS_REGION' REGISTRY='$REGISTRY' IMAGE='$IMAGE' bash -s" <<'EOF'
+          set -eo pipefail
+          aws ecr get-login-password --region "$REGION" | \
+            sudo docker login --username AWS --password-stdin "$REGISTRY"
+          sudo docker pull "$IMAGE"
+          chmod 600 ~/app.env
+          sudo docker rm -f mon-app 2>/dev/null || true
+          sudo docker run -d --name mon-app --restart unless-stopped \
+            --env-file ~/app.env -p 80:8000 "$IMAGE"
+          sleep 10
+          sudo docker logs --tail 30 mon-app
+          test "$(sudo docker inspect -f '{{.State.Running}} {{.RestartCount}}' mon-app)" = "true 0"
+          EOF

@@ -1,0 +1,82 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+  workflow_dispatch:
+
+env:
+  AWS_REGION: eu-west-3        # ta région
+  ECR_REPOSITORY: mon-app      # nom du dépôt ECR
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier que l'image se construit
+        run: docker build -t mon-app .
+
+  cd:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Construire et pousser l'image vers ECR
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+
+  deploy:
+    needs: cd
+    runs-on: ubuntu-latest
+    concurrency: production
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Déployer sur EC2
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          HOST: ${{ secrets.EC2_HOST }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2.pem
+          chmod 600 ~/.ssh/ec2.pem
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/ec2.pem ubuntu@"$HOST" \
+            "REGION='$AWS_REGION' REGISTRY='$REGISTRY' IMAGE='$IMAGE' bash -s" <<'EOF'
+          set -eo pipefail
+          aws ecr get-login-password --region "$REGION" | \
+            sudo docker login --username AWS --password-stdin "$REGISTRY"
+          sudo docker pull "$IMAGE"
+          touch ~/app.env
+          sudo docker rm -f mon-app 2>/dev/null || true
+          sudo docker run -d --name mon-app --restart unless-stopped \
+            --env-file ~/app.env -p 80:8000 "$IMAGE"
+          sleep 10
+          sudo docker logs --tail 30 mon-app
+          test "$(sudo docker inspect -f '{{.State.Running}} {{.RestartCount}}' mon-app)" = "true 0"
+          EOF

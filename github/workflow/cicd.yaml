@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
 
 env:
-  AWS_REGION: eu-west-3        # ta région
-  ECR_REPOSITORY: mon-app      # nom du dépôt ECR
+  AWS_REGION: eu-north-1       # ta région
+  ECR_REPOSITORY: travel_support    # nom du dépôt ECR
 
 jobs:
   ci:

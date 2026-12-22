@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 from  nemoguardrails import LLMRails,RailsConfig
-lru_cache()
+@lru_cache()
 def rails():
     return LLMRails(RailsConfig.from_path(str(Path(__file__).resolve().parents[2] / "guardrails")))
 async def allowed(messages):

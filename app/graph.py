@@ -13,7 +13,7 @@ import asyncio
 import logging
 import secrets
 from functools import lru_cache
-pebding={}
+pending={}
 from app.services.safety import allowed
 
 
@@ -30,6 +30,7 @@ class State(TypedDict,total=False):
     compare:bool
     memory:str
     operation:str
+    answer:str
   
 
 def build_graph():

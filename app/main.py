@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from app.config import ROOT
-from app.graph import workflow, finish, pending
+from app.graph import workflow, finish,pending
 from app.services.safety import allowed
 import logging
 from fastapi import HTTPException

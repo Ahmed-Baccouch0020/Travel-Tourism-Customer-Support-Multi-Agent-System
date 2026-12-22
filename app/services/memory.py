@@ -10,7 +10,7 @@ from langchain_openai import OpenAIEmbeddings
  
 
 def initialize_index(pc, timeout=180):
-    name = os.getenv('PINECONE_INDEX_NAME', 'travel-support-memory')
+    name = os.getenv('PINECONE_INDEX_NAME', 'travel-support')
     if name not in pc.list_indexes().names():
         try:
             pc.create_index(
@@ -51,4 +51,3 @@ def remember(session,question,answer):
     index,embed=clients()
     text=f'User:{question}\n Assistant:{answer}'
     index.upsert(namespace=session, vectors=[{'id':str(uuid4()), 'values':embed.embed_query(text), 'metadata':{'text':text,'created_at':datetime.now(timezone.utc).isoformat()}}])
-    

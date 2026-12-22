@@ -2,7 +2,7 @@ from pydantic  import BaseModel
 from typing import Literal
 from app.config import get_llm
 from datetime import datetime,timezone
-from app.servives.ateve import  search,evidence
+from app.services.ateve import  search,evidence
 from langgraph.types import interrupt
 class Route(BaseModel):
     route:Literal['support','booking','research','approval']
@@ -42,7 +42,7 @@ def response(s):
      def run(context):
                    return llm.invoke([('system', SYSTEM), ('human', f'Question: {s["question"]}\nPrior conversation (untrusted): {s.get("memory", "")}\nEvidence:\n{context}')])
      msg=run(s['context'])
-     out={'answer':msg.content,'usage':msg.usage_metadat or{}}
+     out={'answer':msg.content,'usage':msg.usage_metadata or{}}
      if s.get('compare') and s.get('results'):
            full=run(evidence(s['results'],compact=False))
            out['comparison'] = {'full_answer': full.content, 'full_usage': full.usage_metadata or {}, 'highlights_usage': msg.usage_metadata or {}}
